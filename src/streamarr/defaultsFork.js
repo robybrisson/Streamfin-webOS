@@ -20,12 +20,21 @@ const FORK_DEFAULTS = {
 	streamarrBaseUrl: '',
 	// Indiearr API. Empty auto-derives from the Jellyfin host on port 8904.
 	indiearrBaseUrl: '',
+	// Since You Watched rows are on by default (below): hybrid source, seeded from the
+	// most recently watched movies and shows, watched titles left out of the picks.
+	sinceYouWatchedSource: 'hybrid',
+	sinceYouWatchedSourceItem: 'recentlyWatched',
+	sinceYouWatchedSourceType: 'both',
+	sinceYouWatchedIncludeWatched: false,
 };
 
 export const withForkDefaults = (defaults) => ({...defaults, ...FORK_DEFAULTS});
 
-// The Seerr Discover rows Home shows by default, plus New Movies / New Series after Trending.
+// The rows Home shows by default: two Since You Watched rows and the Seerr Discover
+// rows, plus New Movies / New Series after Trending. Existing profiles get the same
+// rows and settings from the one-time migration in settingsSyncFork.js.
 const FORK_ENABLED_ROWS = [
+	'sinceyouwatched1', 'sinceyouwatched2',
 	'seerr_trending', 'seerr_popular_movies', 'seerr_popular_series', 'seerr_upcoming_movies', 'seerr_upcoming_series',
 	'seerr_movie_genres', 'seerr_series_genres', 'seerr_studios', 'seerr_networks',
 ];

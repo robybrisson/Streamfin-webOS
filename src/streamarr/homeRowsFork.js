@@ -7,6 +7,7 @@ import { studioLogoIndex } from '../pages/Details/studioLogos.js'
 import * as indiearrApi from '../services/indiearrApi.js'
 import { mergeIndieIntoRow, youtubeNetworkItem } from '../utils/indieMerge.js'
 import { isStreamarrLibrary } from '../utils/streamarrLibrary.js'
+import { FORK_RECOMMENDATION_ROW_IDS } from './recommendationsFork.js'
 
 // homeRows.js's own row limit.
 const ROW_LIMIT = 20
@@ -54,7 +55,8 @@ export const withForkSeerrItems = async (cfg, items, { indie = true } = {}) => {
 // Whether a row holds Indiearr cards (or the YouTube tile).
 export const hasIndieItems = (items) => (items || []).some((it) => it && (it._indiearr || it._indieNetwork))
 
-// Not called in Kids mode.
+// Not called in Kids mode, whose allow list (utils/kidsMode.js) keeps every row
+// injected here off a child's Home.
 export const addDiscoveryRows = (sections) => {
   // Streamarr fork: Home is Seerr's Discover view under the in-progress rows.
   // The discovery rows are not user-configurable rows. They sit after the
@@ -63,14 +65,26 @@ export const addDiscoveryRows = (sections) => {
   // ordering rule). Upcoming sits last because it can't be watched yet. A row
   // the layout already enables is not added twice. There is no My Library row:
   // Roby reaches his libraries from the left nav.
+  // The recommendation rows lead the discovery block: Recommended for you
+  // (not-in-library picks), Watch Together and Watch together next, then the
+  // layout's Since You Watched rows moved up with them. A Since You Watched row
+  // the layout leaves disabled stays off; the injected rows hide themselves
+  // when they have nothing to show (no Seerr, no such collection).
   const inProgress = ['resume', 'nextup', 'continue-nextup', 'latest-media', 'recently-released']
+  const sinceYouWatched = sections.filter((section) => section.id.indexOf('sinceyouwatched') === 0)
+  const rest = sections.filter((section) => sinceYouWatched.indexOf(section) < 0)
   let at = 0
-  sections.forEach((section, i) => {
+  rest.forEach((section, i) => {
     if (inProgress.indexOf(section.id) >= 0) at = i + 1
   })
   const discovery = ['seerr_trending', 'seerr_new_movies', 'seerr_new_series', 'seerr_popular_movies', 'seerr_popular_series', 'seerr_movie_genres', 'seerr_series_genres', 'seerr_networks', 'seerr_studios', 'seerr_upcoming_movies', 'seerr_upcoming_series']
-  const added = discovery.filter((id) => !sections.some((section) => section.id === id)).map((id) => ({ id }))
-  sections.splice(at, 0, ...added)
+  const inject = (ids) => ids
+    .filter((id) => !rest.some((section) => section.id === id))
+    .map((id) => ({ id }))
+  const block = inject(FORK_RECOMMENDATION_ROW_IDS)
+    .concat(sinceYouWatched, inject(discovery))
+  sections.length = 0
+  sections.push(...rest.slice(0, at), ...block, ...rest.slice(at))
 }
 
 export const homeLibraries = (libraries) => {
