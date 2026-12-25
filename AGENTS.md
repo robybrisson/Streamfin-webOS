@@ -97,15 +97,11 @@ npm run package:webos
   `packaging/webos/service` to a machine with the CLI, and run
   `ares-package --no-minify -o <dir> webos-release webos/service`
   there.
-- **Test flavor**: app id `org.moonfin.solidtv`, installs beside
   stock, fresh profile, no Luna service.
-- **Release flavor**: app id `org.moonfin.webos`, installs over stock
   (settings/login carry over), includes the Luna service
-  (`org.moonfin.webos.service`) that renews Developer Mode on open.
 - Install with `ares-install --device <tv> <ipk>`, launch with
   `ares-launch`. The Developer Mode pairing passphrase is
   case-sensitive.
-- A stock Moonfin IPK of the same version is the rollback path.
 
 ## Developer Mode facts (LG webOS)
 
@@ -118,7 +114,6 @@ npm run package:webos
 - Never toggle Developer Mode itself off — that removes sideloaded
   apps immediately.
 - The fork sets no OTA update URL/key, so it never self-updates back
-  to stock. Do not install a stock update over the fork unless
   rolling back deliberately.
 
 ## Safety rails for agents
@@ -145,7 +140,7 @@ customs are deliberate.
 
 ## What this is
 
-- Streamfin: a Jellyfin client for LG webOS / Smart TVs (React), a personal
+- Streamfin: a Jellyfin client for LG webOS / Smart TVs (SolidJS + Vite), a personal
   fork of Moonfin, renamed Streamfin at the upstream maintainer's request.
   Talks to Jellyfin, Seerr (via Moonbase plugin), Streamarr, and Indiearr.
 - Default branch `streamarr-fork` carries all fork work. Upstream branches
