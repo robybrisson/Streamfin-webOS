@@ -59,6 +59,9 @@ file), with only a marked hook in the upstream file.
   profile sync (`src/state/settingsSync.js`): device-local keys, the synced
   `virtualWatched` map, and the one-time inherited-state migrations (below).
 - `src/streamarr/playerStreamarr.js` — stream playback inside the Player.
+- `src/streamarr/recommendationsFork.js` — the injected Home recommendation rows
+  (Recommended for you, Watch Together, Watch together next); Seerr only through
+  the Moonbase proxy, owner-keyed cache, Kids Mode never plans them.
 - Home rows / browse cache — the fork uses its own cache key
   (`browse_cache_streamarr_v4`); stock Moonfin's cache has no Discover
   rows and would hide them.

@@ -77,9 +77,22 @@ is the feature to take:
   Movie Genres, Series Genres, Networks, Studios, Upcoming Movies,
   Upcoming Series (Upcoming last — it can't be watched yet). The "My
   Library" row is gone; libraries live in the left nav.
+- **Recommendation rows** lead the Discover block: **Recommended for
+  you** blends Seerr's per-title recommendations/similar lists for
+  your favorites and recent plays into one row of titles you don't
+  have yet (available, requested and blocklisted titles stay out;
+  opening a card offers Streamarr Play and Add to library), a
+  **Watch Together** row shows the Jellyfin collection of that name
+  when one exists, **Watch together next** blends picks seeded from
+  recent watches in that collection, and two **Since You Watched**
+  rows (hybrid source, recent movies and shows) are on by default.
+  With no watch history yet, Recommended for you falls back to
+  Trending as "Popular right now". None of these rows appear in
+  Kids Mode.
 - **Row order**: Continue Watching / Next Up / Recently Added first,
-  then the Discover rows, watched/completed below — a finished title
-  never sits above something you can watch.
+  then the recommendation rows and the Discover rows,
+  watched/completed below — a finished title never sits above
+  something you can watch.
 - **Denser rows**: smaller cards, more across (8 at 1920 wide),
   closer to Seerr's discover density.
 - **Focus Expansion off by default**: the focused card no longer

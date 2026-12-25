@@ -38,6 +38,7 @@ import { resolveDeviceCountry } from '../utils/deviceCountry.js'
 import { withoutBlockedOrUnrated } from '../utils/parentalFilter.js'
 import { checkSeerr } from './seerr.js'
 import { addDiscoveryRows, hasIndieItems, homeLibraries, withForkSeerrItems } from '../streamarr/homeRowsFork.js' // streamarr-fork
+import { FORK_RECOMMENDATION_ROW_IDS, RECOMMENDED_ROW_ID, WATCH_TOGETHER_NEXT_ROW_ID, WATCH_TOGETHER_ROW_ID, loadRecommendedRow, loadWatchTogetherNextRow, loadWatchTogetherRow } from '../streamarr/recommendationsFork.js' // streamarr-fork
 import * as settings from './settings.js'
 import { getStore } from './store.js'
 import { readLibrariesFromAllServers } from '../services/connectionPool.js'
@@ -640,6 +641,36 @@ const loadWatchingNow = async (ctx) => {
   return [{ ...row('mdblist_watching_now', $L('Watching on MDBList'), items, 'landscape', { isExternalRow: true, isWatchingNowRow: true }), subtitle: formatWatchingNowSubtitle(data) }]
 }
 
+// streamarr-fork: the injected recommendation rows (streamarr/recommendationsFork.js).
+// Recommended for you and Watch together next are Seerr rows, so they only load while
+// Seerr is signed in; the Watch Together collection is a library row. Kids Mode never
+// plans these sections (addDiscoveryRows is not called there).
+const FORK_RECOMMENDATION_TITLES = {
+  [RECOMMENDED_ROW_ID]: () => $L('Recommended for you'),
+  [WATCH_TOGETHER_ROW_ID]: () => $L('Watch Together'),
+  [WATCH_TOGETHER_NEXT_ROW_ID]: () => $L('Watch together next'),
+}
+const forkRecommendationSubtitle = (got) => {
+  if (!got) return ''
+  if (got.subtitleKind === 'watched') return $L('Because you watched {name}').replace('{name}', got.seedName || '')
+  if (got.subtitleKind === 'favorited') return $L('Because you favorited {name}').replace('{name}', got.seedName || '')
+  if (got.subtitleKind === 'popular') return $L('Popular right now')
+  if (got.subtitleKind === 'watchTogetherList') return $L('Based on your Watch Together list')
+  return ''
+}
+const loadForkRecommendation = async (ctx, section) => {
+  let got = null
+  if (section.id === WATCH_TOGETHER_ROW_ID) {
+    got = await loadWatchTogetherRow().catch(() => null)
+    if (!got) return []
+    return [row(section.id, FORK_RECOMMENDATION_TITLES[section.id](), got.items, 'poster', { isPluginRow: true, collection: got.collection })]
+  }
+  if (!(await seerrSignedIn(ctx))) return []
+  got = await (section.id === RECOMMENDED_ROW_ID ? loadRecommendedRow() : loadWatchTogetherNextRow()).catch(() => null)
+  if (!got) return []
+  return [{ ...row(section.id, FORK_RECOMMENDATION_TITLES[section.id](), got.items, 'poster', { isSeerrRow: true }), subtitle: forkRecommendationSubtitle(got) }]
+}
+
 const loadSlider = async (ctx, section) => {
   if (!(await seerrSignedIn(ctx))) return []
   const slider = await homeRowSlider(section).catch(() => null)
@@ -818,6 +849,7 @@ const loadSectionRows = async (section, ctx) => {
   if (section.custom) return loadCustom(ctx, section)
   if (CALENDAR_IDS.indexOf(section.id) >= 0) return loadCalendar(ctx, section)
   if (section.id.indexOf('sinceyouwatched') === 0) return loadSinceYouWatchedSection(ctx, section)
+  if (FORK_RECOMMENDATION_ROW_IDS.indexOf(section.id) >= 0) return loadForkRecommendation(ctx, section) // streamarr-fork
   // Continue Watching and Next Up don't read the libraries, so they don't wait for them.
   if (['resume', 'nextup', 'continue-nextup'].indexOf(section.id) < 0) await ctx.libsReady
   return LOADERS[section.id](ctx)
@@ -850,6 +882,7 @@ const sectionTitle = (section, ctx) => {
   if (SECTION_TITLES[id]) return SECTION_TITLES[id]()
   if (section.custom) return section.custom.name || section.custom.title || $L('Custom')
   if (id.indexOf('sinceyouwatched') === 0) return $L('Since you watched')
+  if (FORK_RECOMMENDATION_TITLES[id]) return FORK_RECOMMENDATION_TITLES[id]() // streamarr-fork
   if (id === 'radarr_calendar') return ctx.calendarsMerged ? $L('Upcoming Releases') : $L('Upcoming Movies')
   if (id === 'sonarr_calendar') return ctx.calendarsMerged ? $L('Upcoming Releases') : $L('Upcoming Episodes')
   if (FAVORITES[id]) return FAVORITES[id].title()

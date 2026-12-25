@@ -2,6 +2,7 @@
 // src/state/settingsSync.js — which keys sync, and the one-time migrations of settings a
 // profile carried over from stock Moonfin still stores.
 import { getFromStorage, saveToStorage } from '../services/storage.js'
+import { getServerUrl, getUserId } from '../services/jellyfinApi.js'
 import * as settings from '../state/settings.js'
 
 // Keys the fork keeps device-local (not synced), with their fork defaults and migrations below.
@@ -93,6 +94,44 @@ const migrateForkHomeRows = async () => {
   }
 }
 
+// The recommendation rows: two Since You Watched rows on, hybrid source, seeded from
+// the most recently watched movies and shows, watched titles left out. A profile
+// carried over from stock (or from before these rows) stores the rows off and the
+// local/movies defaults, so the fork defaults never reach it. Once per profile —
+// the marker names the server and user it ran for, so a second profile signing in
+// on this TV still gets its own migration — set them after the login pull. The
+// Settings toggles and row editor still change everything afterwards. The injected
+// Recommended / Watch Together rows need no migration: they are not layout rows.
+const FORK_RECOMMENDATIONS_MIGRATION_KEY = 'streamarrForkRecommendationsMigrated'
+const FORK_RECOMMENDATION_ROW_IDS = ['sinceyouwatched1', 'sinceyouwatched2']
+const migrateForkRecommendations = async () => {
+  try {
+    const owner = `${String(getServerUrl() || '').replace(/\/+$/, '')}|${getUserId() || ''}`
+    const done = await getFromStorage(FORK_RECOMMENDATIONS_MIGRATION_KEY)
+    const owners = done && typeof done === 'object' && Array.isArray(done.owners) ? done.owners : []
+    if (owners.indexOf(owner) >= 0) return
+    if (settings.get('sinceYouWatchedSource') !== 'hybrid') settings.set('sinceYouWatchedSource', 'hybrid')
+    if (settings.get('sinceYouWatchedSourceItem') !== 'recentlyWatched') settings.set('sinceYouWatchedSourceItem', 'recentlyWatched')
+    if (settings.get('sinceYouWatchedSourceType') !== 'both') settings.set('sinceYouWatchedSourceType', 'both')
+    if (settings.get('sinceYouWatchedIncludeWatched') !== false) settings.set('sinceYouWatchedIncludeWatched', false)
+    const rows = settings.get('homeRows')
+    if (Array.isArray(rows)) {
+      let changed = false
+      const next = rows.map((row) => {
+        if (row && FORK_RECOMMENDATION_ROW_IDS.indexOf(row.id) >= 0 && row.enabled !== true) { changed = true; return { ...row, enabled: true } }
+        return row
+      })
+      FORK_RECOMMENDATION_ROW_IDS.forEach((id) => {
+        if (!next.some((row) => row && row.id === id)) { next.push({ id, name: id, enabled: true, order: next.length }); changed = true }
+      })
+      if (changed) settings.set('homeRows', next)
+    }
+    await saveToStorage(FORK_RECOMMENDATIONS_MIGRATION_KEY, { owners: owners.concat(owner).slice(-8) })
+  } catch (e) {
+    console.warn('[settingsSync] recommendations migration failed:', e.message)
+  }
+}
+
 const FORK_ZOOM_MIGRATION_KEY = 'streamarrForkZoomMigrated'
 const migrateForkFocusZoom = async () => {
   try {
@@ -113,4 +152,5 @@ export const runForkMigrations = async () => {
   await migrateForkScreensaverTimeout()
   await migrateForkNav()
   await migrateForkHomeRows()
+  await migrateForkRecommendations()
 }
