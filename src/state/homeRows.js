@@ -668,7 +668,11 @@ const loadForkRecommendation = async (ctx, section) => {
   if (!(await seerrSignedIn(ctx))) return []
   got = await (section.id === RECOMMENDED_ROW_ID ? loadRecommendedRow() : loadWatchTogetherNextRow()).catch(() => null)
   if (!got) return []
-  return [{ ...row(section.id, FORK_RECOMMENDATION_TITLES[section.id](), got.items, 'poster', { isSeerrRow: true }), subtitle: forkRecommendationSubtitle(got) }]
+  // Seerr cards carry no rating of their own, so while any rating is blocked the
+  // strict filter keeps them out rather than guessing, fresh or cached alike.
+  const items = withoutBlockedOrUnrated(got.items, getActiveParentalFilter())
+  if (!items.length) return []
+  return [{ ...row(section.id, FORK_RECOMMENDATION_TITLES[section.id](), items, 'poster', { isSeerrRow: true }), subtitle: forkRecommendationSubtitle(got) }]
 }
 
 const loadSlider = async (ctx, section) => {

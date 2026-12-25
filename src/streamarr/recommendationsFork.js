@@ -203,20 +203,29 @@ const writeCacheRow = (owner, rowId, entry) => {
 }
 
 // Per-seed Seerr lists, shared while Home loads so the personal and joint rows don't
-// ask twice for a seed they have in common. Owner-scoped like the row cache.
+// ask twice for a seed they have in common. Owner-scoped like the row cache, and
+// short-lived: a row rebuilt after its own cache expires must fetch fresh lists,
+// and a brief Seerr outage must not pin empty lists for the whole session.
+export const SEED_LISTS_TTL_MS = 10 * 60 * 1000
+export const seedListsFresh = (entry, now = Date.now()) =>
+  Boolean(entry && entry.at > 0 && now - entry.at < SEED_LISTS_TTL_MS)
 const seedListsCache = new Map()
 const seedLists = (owner, seed) => {
   const key = `${owner}|${seed.key}`
-  if (!seedListsCache.has(key)) {
+  const held = seedListsCache.get(key)
+  if (!seedListsFresh(held)) {
     const read = (fn) => fn(seed.tmdbId, 1).then((res) => (res && res.results) || []).catch(() => [])
     const tv = seed.mediaType === 'tv'
-    seedListsCache.set(key, Promise.all([
-      read(tv ? seerrApi.getTvRecommendations : seerrApi.getMovieRecommendations),
-      read(tv ? seerrApi.getTvSimilar : seerrApi.getMovieSimilar),
-    ]).then(([recommendations, similar]) => ({ seed, recommendations, similar })))
+    seedListsCache.set(key, {
+      at: Date.now(),
+      promise: Promise.all([
+        read(tv ? seerrApi.getTvRecommendations : seerrApi.getMovieRecommendations),
+        read(tv ? seerrApi.getTvSimilar : seerrApi.getMovieSimilar),
+      ]).then(([recommendations, similar]) => ({ seed, recommendations, similar })),
+    })
     if (seedListsCache.size > 64) seedListsCache.delete(seedListsCache.keys().next().value)
   }
-  return seedListsCache.get(key)
+  return seedListsCache.get(key).promise
 }
 
 // Recently played movies and series (episodes folded back to their series), newest

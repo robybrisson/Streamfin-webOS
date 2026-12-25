@@ -36,7 +36,7 @@ registerHooks({
 })
 const {
   blendRecommendations, cachedRowFresh, isRecommendable, pickSeeds, playedKeysOf,
-  recommendationCacheKey, seedOf, RECOMMENDATION_CACHE_TTL_MS,
+  recommendationCacheKey, seedListsFresh, seedOf, RECOMMENDATION_CACHE_TTL_MS, SEED_LISTS_TTL_MS,
 } = await import('./recommendationsFork.js')
 const { addDiscoveryRows } = await import('./homeRowsFork.js')
 const { forkDefaultHomeRows, withForkDefaults } = await import('./defaultsFork.js')
@@ -104,6 +104,9 @@ assert.equal(cachedRowFresh({ key, savedAt: now - 1000, items: [{}] }, key, now)
 assert.equal(cachedRowFresh({ key, savedAt: now - RECOMMENDATION_CACHE_TTL_MS - 1, items: [{}] }, key, now), false)
 assert.equal(cachedRowFresh({ key, savedAt: now, items: [] }, key, now), false, 'an empty row is never cached fresh')
 assert.equal(cachedRowFresh(null, key, now), false)
+assert.equal(seedListsFresh({ at: now - 1000 }, now), true)
+assert.equal(seedListsFresh({ at: now - SEED_LISTS_TTL_MS - 1 }, now), false, 'seed reads expire instead of pinning a session')
+assert.equal(seedListsFresh(null, now), false)
 
 // Home order: in-progress rows, then the recommendation rows and the layout's
 // Since You Watched rows, then Discover with Upcoming last. A disabled Since You
