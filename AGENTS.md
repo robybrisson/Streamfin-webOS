@@ -97,15 +97,11 @@ npm run package:webos
   `packaging/webos/service` to a machine with the CLI, and run
   `ares-package --no-minify -o <dir> webos-release webos/service`
   there.
-- **Test flavor**: app id `org.moonfin.solidtv`, installs beside
   stock, fresh profile, no Luna service.
-- **Release flavor**: app id `org.moonfin.webos`, installs over stock
   (settings/login carry over), includes the Luna service
-  (`org.moonfin.webos.service`) that renews Developer Mode on open.
 - Install with `ares-install --device <tv> <ipk>`, launch with
   `ares-launch`. The Developer Mode pairing passphrase is
   case-sensitive.
-- A stock Moonfin IPK of the same version is the rollback path.
 
 ## Developer Mode facts (LG webOS)
 
@@ -118,7 +114,6 @@ npm run package:webos
 - Never toggle Developer Mode itself off — that removes sideloaded
   apps immediately.
 - The fork sets no OTA update URL/key, so it never self-updates back
-  to stock. Do not install a stock update over the fork unless
   rolling back deliberately.
 
 ## Safety rails for agents
@@ -136,3 +131,69 @@ npm run package:webos
   UI change works.
 - Ask the user before destructive actions (uninstalling apps,
   toggling Developer Mode, wiping profiles).
+# AGENTS.md — Streamfin for webOS / Smart TV
+
+Rules for AI coding/review agents (incl. Greptile) working in this repo.
+Review for bugs, regressions, and security first; style second. When a rule
+here conflicts with upstream Moonfin behaviour, this file wins — the fork's
+customs are deliberate.
+
+## What this is
+
+- Streamfin: a Jellyfin client for LG webOS / Smart TVs (SolidJS + Vite), a personal
+  fork of Moonfin, renamed Streamfin at the upstream maintainer's request.
+  Talks to Jellyfin, Seerr (via Moonbase plugin), Streamarr, and Indiearr.
+- Default branch `streamarr-fork` carries all fork work. Upstream branches
+  carry no fork changes. Never commit fork work to an upstream branch.
+- Keep fork logic in fork-owned files where possible; upstream files carry
+  thin hooks. That is what makes weekly upstream merges survivable.
+
+## Fork customs — NEVER regress
+
+Flag any diff (especially an upstream merge) that breaks these:
+
+1. **Surprise Me stays removed/hard-hidden** in every nav surface, home row,
+   and Kids surface, regardless of settings or profile. Upstream re-adding
+   or un-hiding it is a regression.
+2. **Streamfin branding/IDs/storage.** App name, package/app ID
+   (`com.robybrisson.streamfin`), artwork, and user-visible strings say
+   Streamfin, not Moonfin (attribution/license/upstream links excepted).
+   Do not rename storage keys, setting names, or identifiers back to
+   upstream values — renames orphan saved accounts, tokens, and settings.
+3. **Season click = oldest unwatched; menu on hold/Menu only.** Clicking a
+   season/series focuses the oldest aired unwatched episode. The season
+   options menu opens on long-press/Menu key only, never on click.
+4. **Streamarr/Indiearr hooks intact.** Play button + stream sheet, one-click
+   Add to library, Indiearr/YouTube rows, Seerr Discover Home rows. Clients
+   send the Jellyfin token to Streamarr; no separate Streamarr token setting.
+5. **No Moonfin update channel.** Updates come from Streamfin repos only;
+   never point the updater at upstream Moonfin releases.
+6. **User profiles = Jellyfin users.** Who's Watching picker, per-user PIN,
+   switch-user keeps tokens (never logout on switch — logout revokes the
+   token and destroys enrolment). Watch Together marking syncs watched state
+   between profiles for marked shows only.
+
+## Review focus
+
+- Playback regressions: direct play vs transcode decisions, subtitle
+  rendering (ASS), seek/resume, freeze/lost-place, audio passthrough guards
+  per webOS version.
+- Auth/token handling: never log tokens, never store passwords, PIN is a UI
+  gate only. No private data, LAN IPs, hostnames, or personal paths in this
+  public repo, code, tests, or screenshots.
+- ES5 compatibility for older webOS: shipped JS must remain ES5-parseable;
+  flag syntax/APIs that break legacy engines.
+- Cache invalidation on user switch: session caches are owner-scoped by
+  server+user; switching profiles must not leak the previous user's rows,
+  searches, or settings.
+- Kids Mode and parental boundaries must not be bypassable via Streamarr or
+  Seerr surfaces.
+
+## Verify / deploy
+
+- Run the repo test suite and legacy-JS check before packaging; both must pass.
+- Package webOS IPK with `ares-package --no-minify` (service dir included for
+  release flavor). Deploy to TVs at night/idle only, never while in use;
+  turn any TV woken for deploy back off and verify power state.
+- Routine pushes/uploads: ask Roby first unless covered by the standing
+  Friday upstream-merge job or an explicit instruction for that change.
