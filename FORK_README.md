@@ -83,7 +83,12 @@ is the feature to take:
   have yet (available, requested and blocklisted titles stay out;
   opening a card offers Streamarr Play and Add to library), a
   **Watch Together** row shows the Jellyfin collection of that name
-  when one exists, **Watch together next** blends picks seeded from
+  when one exists (a movie/series page also gets a **Watch Together**
+  button that marks the title into that collection through the
+  companion service on port 8905 beside Streamarr, which syncs
+  watched/resume state between the two profiles it is configured
+  for; the button only appears when that service answers for the
+  signed-in profile), **Watch together next** blends picks seeded from
   recent watches in that collection, and two **Since You Watched**
   rows (hybrid source, recent movies and shows) are on by default.
   With no watch history yet, Recommended for you falls back to

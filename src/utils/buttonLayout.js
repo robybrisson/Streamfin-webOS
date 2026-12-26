@@ -32,18 +32,19 @@ export const DETAIL_BUTTONS = [
 	{id: 'watchWithGroup', label: 'Watch with group', subtitle: 'Shows in a SyncPlay group, or where you can pick for a Watch Party'},
 	{id: 'watched', label: 'Mark Watched'},
 	{id: 'favorite', label: 'Favorite'},
+	{id: 'watchTogether', label: 'Watch Together', subtitle: 'Shows when the Watch Together service syncs this profile'}, // streamarr-fork
 	{id: 'personalRating', label: 'Rate'},
 	{id: 'goToSeries', label: 'Series'},
 	{id: 'playlist', label: 'Add to Playlist'},
 	{id: 'collection', label: 'Add to Collection'},
-	{id: 'deleteFiles', label: 'Delete'},
 	{id: 'artwork', label: 'Change Artwork'},
 	{id: 'seerrWatchlist', label: 'Watchlist'},
 	{id: 'seerrReportIssue', label: 'Report Issue'},
 	{id: 'seerrManage', label: 'Manage Requests'},
 	{id: 'keepAsComplete', label: 'Keep as Complete'},
 	{id: 'addToMyRecordings', label: 'Add to My Recordings'},
-	{id: 'admin', label: 'Admin Controls'}
+	{id: 'admin', label: 'Admin Controls'},
+	{id: 'deleteFiles', label: 'Delete'} // streamarr-fork: last, bottom of More Actions
 ];
 
 // Play, pause, seek and track skip are absent on purpose, the player always keeps those.
