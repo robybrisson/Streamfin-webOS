@@ -59,6 +59,11 @@ file), with only a marked hook in the upstream file.
   profile sync (`src/state/settingsSync.js`): device-local keys, the synced
   `virtualWatched` map, and the one-time inherited-state migrations (below).
 - `src/streamarr/playerStreamarr.js` — stream playback inside the Player.
+- `src/streamarr/watchTogetherFork.js` — the detail-page Watch Together toggle: marks a
+  library movie/series into the Jellyfin "Watch Together" collection through the companion
+  service on port 8905 (host from the Streamarr setting, else the Jellyfin host; the
+  profile's Jellyfin token is the auth, and the service only answers its two configured
+  profiles). Any failure hides the button; Kids Mode and Seerr-only titles never offer it.
 - `src/streamarr/recommendationsFork.js` — the injected Home recommendation rows
   (Recommended for you, Watch Together, Watch together next); Seerr only through
   the Moonbase proxy, owner-keyed cache, Kids Mode never plans them.

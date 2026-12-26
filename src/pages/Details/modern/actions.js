@@ -59,6 +59,10 @@ const catalogue = (p) => {
     { id: 'watchWithGroup', icon: 'group', label: $L('Watch with group'), when: p.inSyncPlayGroup && t !== 'Book' && t !== 'Photo' && !isPerson },
     { id: 'watched', icon: 'watched', label: ud.Played ? $L('Watched') : $L('Mark as Watched'), active: !!ud.Played, when: !isPerson },
     { id: 'favorite', icon: 'favorite', label: ud.IsFavorite ? $L('Favorited') : $L('Favorite'), active: !!ud.IsFavorite, when: offersFavorite(isPerson, p.serverUrl) },
+    // streamarr-fork: only once the Watch Together service has answered for this profile
+    // (watchTogetherFork.js); absent entirely without it, and the kids/seerr-only filters
+    // in arrangedButtons keep it off those rows.
+    { id: 'watchTogether', icon: 'group', label: p.watchTogether && p.watchTogether.marked ? $L('Watching Together') : $L('Watch Together'), active: Boolean(p.watchTogether && p.watchTogether.marked), when: Boolean(p.watchTogether && p.watchTogether.shows) },
     { id: 'personDisplay', icon: 'tune', label: $L('Display'), when: isPerson },
     { id: 'personalRating', icon: ratingIcon(p.ratingStyle, ud), label: ratingLabel(p.ratingStyle, ud, p.ratingIntervals), when: p.showsPersonalRating },
     { id: 'goToSeries', icon: 'series', label: $L('Go to Series'), when: offersGoToSeries(p) },

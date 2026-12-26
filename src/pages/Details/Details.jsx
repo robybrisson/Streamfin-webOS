@@ -69,6 +69,7 @@ import {
 import { idleSeerr, loadSeerrOverlay } from './seerr.js'
 import { isSeerrOnlyItem } from '../../utils/seerrTarget.js'
 import { createDetailsStreamarr } from '../../streamarr/detailsStreamarr.js' // streamarr-fork
+import { createWatchTogether, watchTogetherBaseUrl } from '../../streamarr/watchTogetherFork.js' // streamarr-fork
 import { seerrPersonCards } from './seerrPersonCredits.js'
 import { copyKey } from '../../utils/mergedCopies.js'
 import { pickCopy } from '../../ui/components/modals/MergedCopyPicker.jsx'
@@ -194,6 +195,16 @@ export default function Details(props) {
   let early = props.mediatype ? null : { id: props.id, rec: loadRecord(props.id, props.card, props.server) }
   const modal = (name, ...args) => (modals && modals[name] ? modals[name](...args) : undefined)
   const streamarrDetails = createDetailsStreamarr({ m, store, modal, paintSoon: () => paintSoon() }) // streamarr-fork
+  // streamarr-fork: the Watch Together toggle. The service lives beside Streamarr, so its
+  // host follows the Streamarr setting, else the Jellyfin host; the token is the signed-in
+  // profile's, read live like streamarrApi.js reads it.
+  const watchTogether = createWatchTogether({
+    m,
+    baseUrl: () => watchTogetherBaseUrl({ streamarrBaseUrl: all().streamarrBaseUrl, serverUrl: getServerUrl() }),
+    token: () => getApiKey(),
+    paintSoon: () => paintSoon(),
+    toast,
+  })
   const settings = () => kidsModeSettings(all())
 
   // Which style draws this item (screenPick.js). Before the record loads, the route's type picks it,
@@ -244,6 +255,7 @@ export default function Details(props) {
     m.chosen = { audio: false, subtitle: false }
     m.seerr = idleSeerr()
     m.seerrDone = false
+    watchTogether.reset() // streamarr-fork
     m.copies = null
     m.ratings = []
     m.ratingsDone = false
@@ -366,6 +378,10 @@ export default function Details(props) {
       paintSoon()
     })
     // The intros are asked for now, so Play finds them waiting. fetchPrerolls skips when Cinema Mode is off.
+    // streamarr-fork: ask the Watch Together service whether this title is marked. Only on
+    // the signed-in server (another server's copy has no place in its collection) and never
+    // in Kids Mode; the button appears only if the service answers for this profile.
+    if (m.srv === getServerUrl() && !isKidsMode(s)) watchTogether.load(item, ctx.alive)
     m.prerolls = isSeerrOnlyItem(item) ? null : { id: item.Id, p: fetchPrerolls(m.api, item, all()) }
     showNav()
     m.lists.cast = withServer(props.server, peopleOf(item))
@@ -777,6 +793,7 @@ export default function Details(props) {
       offersStreamOptions: supportsSelection && !isKidsMode(s),
       bookSeriesItem: m.bookSeries,
       serverName: m.copies ? m.copies.self._serverName || $L('Server') : '',
+      watchTogether: m.watchTogether && m.watchTogether.itemId === it.Id ? m.watchTogether : null, // streamarr-fork
     }
 
     m.input = actionInput
@@ -1227,6 +1244,7 @@ export default function Details(props) {
     else if (id === 'server') switchServer()
     else if (id === 'trailer') modal('openTrailer', it)
     else if (id === 'watched' || id === 'favorite') toggle(id, tg)
+    else if (id === 'watchTogether' && !tg) watchTogether.toggle(it) // streamarr-fork
     else if (id === 'personalRating') modal('openRating', it, normalizeRatingStyle(settings().personalRatingStyle), ratingIntervalsOn(getServerType(), settings().personalRatingIntervals))
     else if (id === 'playlist') modal('openAddTo', 'playlist', it)
     else if (id === 'collection') modal('openAddTo', 'collection', it)
@@ -1673,6 +1691,7 @@ export default function Details(props) {
         offersStreamOptions: supportsSelection && !isKidsMode(settings()),
         bookSeriesItem: null,
         serverName: '',
+        watchTogether: null, // streamarr-fork: a Marquee pick is an episode/season, not the marked title
       },
     }
   }

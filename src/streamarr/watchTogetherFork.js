@@ -1,0 +1,111 @@
+// streamarr-fork: the Watch Together toggle on a movie/series detail page. Marking a title
+// puts it in the Jellyfin "Watch Together" collection, and the companion service (port 8905,
+// beside Streamarr) keeps watched/resume state in sync between the two profiles it is
+// configured for. The service decides who those profiles are: it answers 401 to anyone else,
+// and any failure here — unreachable, unauthorized, a bad answer — simply leaves the button
+// off the page, so installs without the service see no trace of it.
+import $L from '../services/i18n.js'
+import { configuredBaseUrl } from '../utils/streamarrJob.js'
+
+export const WATCH_TOGETHER_PORT = 8905
+
+const LOAD_TIMEOUT_MS = 6000
+// Marking runs an immediate sync on the service before it answers, so it gets longer.
+const TOGGLE_TIMEOUT_MS = 15000
+
+// The service's address: the host the Streamarr setting names when one is set (the companion
+// services live on that box), else the Jellyfin host, either way on port 8905 — the same
+// derivation streamarrApi.js uses for Streamarr itself. Empty when neither is usable.
+export const watchTogetherBaseUrl = ({ streamarrBaseUrl, serverUrl } = {}) => {
+  const from = configuredBaseUrl(streamarrBaseUrl) || serverUrl || ''
+  try {
+    const url = new URL(from)
+    if (!url.hostname) return ''
+    const host = url.hostname.includes(':') && !url.hostname.startsWith('[') ? `[${url.hostname}]` : url.hostname
+    return `http://${host}:${WATCH_TOGETHER_PORT}`
+  } catch (e) {
+    return ''
+  }
+}
+
+// Only a library movie or series can be marked. A title only Seerr or Indiearr knows has no
+// Jellyfin item to put in the collection, and an episode/season is covered by marking its show.
+export const watchTogetherEligible = (item) =>
+  Boolean(item && item.Id && (item.Type === 'Movie' || item.Type === 'Series') &&
+    item._seerrMediaId == null && item._seerrImdbId == null && !item._virtual)
+
+// The toggle's state lives on the Details page's `m` as m.watchTogether:
+// { itemId, shows, marked, busy }. `baseUrl` and `token` are read live on every call, like
+// streamarrApi.js, so a profile switch or a settings change is picked up at once. The token
+// is the signed-in profile's Jellyfin token; the service checks it against its two profiles.
+export function createWatchTogether({ m, baseUrl, token, paintSoon, toast, fetchImpl }) {
+  const doFetch = fetchImpl || ((url, options) => fetch(url, options))
+
+  const request = async (path, { method = 'GET', body, timeoutMs } = {}) => {
+    const base = baseUrl()
+    const session = token()
+    if (!base || !session) return null
+    const controller = typeof AbortController === 'undefined' ? null : new AbortController()
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+    try {
+      const response = await doFetch(`${base}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Emby-Token': session },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller ? controller.signal : undefined,
+      })
+      if (!response.ok) return null
+      const data = await response.json().catch(() => null)
+      return data && typeof data.marked === 'boolean' ? data : null
+    } catch (e) {
+      return null
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
+  const reset = () => {
+    m.watchTogether = null
+  }
+
+  // Asked once the record is in. The button joins the row only when the service answers for
+  // this profile; until then (and forever, when it doesn't) the row is as it was. `alive`
+  // is the page's generation check, so a late answer never lands on the next title.
+  const load = (item, alive) => {
+    reset()
+    if (!watchTogetherEligible(item)) return
+    const state = { itemId: item.Id, shows: false, marked: false, busy: false }
+    m.watchTogether = state
+    request(`/watch-together/${encodeURIComponent(item.Id)}`, { timeoutMs: LOAD_TIMEOUT_MS }).then((data) => {
+      if (!data || m.watchTogether !== state || (alive && !alive())) return
+      state.shows = true
+      state.marked = data.marked
+      paintSoon()
+    })
+  }
+
+  const toggle = async (item) => {
+    const state = m.watchTogether
+    if (!state || !item || state.itemId !== item.Id || !state.shows || state.busy) return
+    state.busy = true
+    const wanted = !state.marked
+    const data = await request('/watch-together', {
+      method: 'POST',
+      body: { itemId: item.Id, marked: wanted },
+      timeoutMs: TOGGLE_TIMEOUT_MS,
+    })
+    state.busy = false
+    // The page may have moved on while the service synced; its answer is still true, but
+    // repainting (or toasting over) another title would not be.
+    if (m.watchTogether !== state) return
+    if (!data) {
+      toast($L('Watch Together is unavailable right now'))
+      return
+    }
+    state.marked = data.marked
+    toast(data.marked ? $L('Added to Watch Together') : $L('Removed from Watch Together'))
+    paintSoon()
+  }
+
+  return { reset, load, toggle }
+}
