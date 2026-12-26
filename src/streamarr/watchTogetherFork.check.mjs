@@ -23,6 +23,9 @@ assert.equal(watchTogetherBaseUrl({ streamarrBaseUrl: 'http://192.168.1.102:8902
 // so derivation falls back to the Jellyfin host.
 assert.equal(watchTogetherBaseUrl({ streamarrBaseUrl: 'http://192.168.1.100:8902', serverUrl: 'http://media.local:8096' }), 'http://media.local:8905')
 assert.equal(watchTogetherBaseUrl({ serverUrl: 'http://[fd00::1]:8096' }), 'http://[fd00::1]:8905')
+// An https setup is never downgraded to plain http (the request carries the profile token).
+assert.equal(watchTogetherBaseUrl({ streamarrBaseUrl: 'https://media.example.com:8902', serverUrl: 'http://192.168.1.101:8096' }), 'https://media.example.com:8905')
+assert.equal(watchTogetherBaseUrl({ serverUrl: 'https://media.example.com:8096' }), 'https://media.example.com:8905')
 assert.equal(watchTogetherBaseUrl({}), '')
 assert.equal(watchTogetherBaseUrl({ serverUrl: 'not a url' }), '')
 

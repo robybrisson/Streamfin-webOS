@@ -15,14 +15,17 @@ const TOGGLE_TIMEOUT_MS = 15000
 
 // The service's address: the host the Streamarr setting names when one is set (the companion
 // services live on that box), else the Jellyfin host, either way on port 8905 — the same
-// derivation streamarrApi.js uses for Streamarr itself. Empty when neither is usable.
+// derivation streamarrApi.js uses for Streamarr itself. The scheme follows the address it
+// derived from, never downgrading an https setup to plain http for the token's sake; a
+// service that only speaks http then simply doesn't answer and the button stays hidden.
+// Empty when neither address is usable.
 export const watchTogetherBaseUrl = ({ streamarrBaseUrl, serverUrl } = {}) => {
   const from = configuredBaseUrl(streamarrBaseUrl) || serverUrl || ''
   try {
     const url = new URL(from)
     if (!url.hostname) return ''
     const host = url.hostname.includes(':') && !url.hostname.startsWith('[') ? `[${url.hostname}]` : url.hostname
-    return `http://${host}:${WATCH_TOGETHER_PORT}`
+    return `${url.protocol === 'https:' ? 'https' : 'http'}://${host}:${WATCH_TOGETHER_PORT}`
   } catch (e) {
     return ''
   }
