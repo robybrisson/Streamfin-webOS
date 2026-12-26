@@ -15,6 +15,8 @@ import {
   CARD_PAD, CODE_SIZE, FRAME_PAD, LINE, LOGO, TILE_GAP, TILE_H, addressRows, codeCells, descentShift, formatQuickConnectCode, foundRows, panelBox, stepCard, usersLayout,
 } from '../ui/components/account/loginCards.js'
 import { loginColors, spacingFor, textWidth, themeDy } from '../ui/components/account/look.js'
+import { mergeLoginUsers, savedLoginUsers } from '../ui/components/account/loginUsers.js'
+import { readPublicServer, takePublicServer } from '../services/publicServerPrefetch.js'
 import { siloNewPasswordIssue, siloNewPasswordMessage } from '../ui/components/account/siloNewPassword.js'
 import { usesNativeKeyboard } from '../ui/components/account/nativeInput.js'
 import { qrDataUrl } from '../ui/components/account/qr.js'
@@ -685,77 +687,86 @@ export default function Login(props) {
   const openServer = async (saved, { forceSignIn = false, signInAs = null } = {}) => {
     stopDiscovery()
     const turn = ++opened
-    // A server only just probed already says what it is, a saved one is asked again.
-    const serverType = saved.serverId
-      ? await multiServerManager.checkServerType(saved.serverId, saved.url, saved.serverType || 'jellyfin')
-      : saved.serverType || 'jellyfin'
-    if (gone || turn !== opened) return
-    const target = { ...saved, serverType }
-    jellyfinApi.setServer(target.url)
-    jellyfinApi.setServerType(target.serverType)
-    batch(() => {
-      s.server = target
-      s.error = ''
-      s.status = ''
-    })
     if (forceSignIn) {
+      // A server only just probed already says what it is, a saved one is asked again, since
+      // the type decides how the sign-in itself is spoken.
+      const serverType = saved.serverId
+        ? await multiServerManager.checkServerType(saved.serverId, saved.url, saved.serverType || 'jellyfin')
+        : saved.serverType || 'jellyfin'
+      if (gone || turn !== opened) return
+      const target = { ...saved, serverType }
+      jellyfinApi.setServer(target.url)
+      jellyfinApi.setServerType(target.serverType)
+      batch(() => {
+        s.server = target
+        s.error = ''
+        s.status = ''
+      })
       goToSignIn(target, signInAs)
       return
     }
+    const target = { ...saved, serverType: saved.serverType || 'jellyfin' }
+    jellyfinApi.setServer(target.url)
+    jellyfinApi.setServerType(target.serverType)
+    // The saved profiles are already on this device, so they draw now; the server's public
+    // list (anyone not saved yet) merges in when it answers. Nobody waits on the network to
+    // pick a profile that is already signed in, and an unreachable server still lists them.
+    const instant = savedLoginUsers(s.accounts, target.serverId, target.serverType)
     batch(() => {
+      s.server = target
+      s.error = ''
       s.step = 'users'
-      s.users = []
-      s.status = $L('Loading users...')
+      s.users = instant
+      s.status = instant.length ? '' : $L('Loading users...')
     })
-    let info = null
-    try {
-      info = await jellyfinApi.api.getPublicInfo()
-    } catch (e) {
-      // A saved server we can't reach still lists the users already stored
+    if (instant.length) {
+      setHero(0)
+      if (carousel) carousel.setIndex(0)
+      focusLater('carousel')
     }
-    let publicUsers = []
-    try {
-      publicUsers = (await jellyfinApi.api.getPublicUsers()) || []
-    } catch (e) {
-      // A server can switch its public user list off, which offers nobody up
-    }
-    let homeUsers = []
+    // Public info and public users at once (restore may already have started both at boot),
+    // and Plex Home alongside them, instead of three questions in a row. The info answer
+    // also says whether a saved Jellyfin is really an Emby now, which is what the old
+    // separate type check asked the same endpoint before anything could draw.
     const accountToken = target.serverType === 'plex' ? plexAccountToken(s.accounts, target.serverId) : null
-    if (accountToken) {
-      try {
-        homeUsers = await plexTv.getHomeUsers(accountToken)
-      } catch (e) {
-        // Without plex.tv the saved accounts still sign in
+    const [answer, homeUsers] = await Promise.all([
+      takePublicServer(target.url, target.serverType) || readPublicServer(target.url, target.serverType),
+      accountToken ? plexTv.getHomeUsers(accountToken).catch(() => []) : Promise.resolve([]),
+    ])
+    if (gone || turn !== opened) return
+    const info = answer.info
+    let publicUsers = answer.publicUsers
+    const detected = info ? detectServerType(info.ProductName, info.Version) : null
+    if (
+      detected &&
+      detected !== target.serverType &&
+      (target.serverType === 'jellyfin' || target.serverType === 'emby') &&
+      (detected === 'jellyfin' || detected === 'emby')
+    ) {
+      target.serverType = detected
+      jellyfinApi.setServerType(detected)
+      if (target.serverId) multiServerManager.updateServer(target.serverId, { serverType: detected }).catch(() => {})
+      // Asked as the wrong type, the public list may have refused; ask again as the right one.
+      if (answer.publicUsersFailed) {
+        publicUsers = (await jellyfinApi.api.getPublicUsers().catch(() => [])) || []
+        if (gone || turn !== opened) return
       }
     }
-    if (gone || turn !== opened) return
-    const merged = []
-    const byId = {}
+    const { users: merged, imageTagUpdates } = mergeLoginUsers({
+      accounts: s.accounts,
+      serverId: target.serverId,
+      serverType: target.serverType,
+      publicUsers,
+      homeUsers,
+    })
     // One write at a time, since each rewrites every saved server.
     let saving = Promise.resolve()
-    s.accounts.forEach((account) => {
-      if (account.serverId !== target.serverId) return
-      byId[account.userId] = true
-      const home = homeUsers.find((u) => u.id === account.userId)
-      // The tag saved at sign-in goes stale, so the server's current one wins when it lists this user. A Silo
-      // profile's picture is looked up by its id, so it only needs a marker.
-      const listed = publicUsers.find((u) => u.Id === account.userId)
-      const imageTag = listed ? listed.PrimaryImageTag || null : target.serverType === 'silo' ? 'silo' : account.primaryImageTag
-      if (listed && imageTag !== (account.primaryImageTag || null)) {
-        saving = saving.then(() => multiServerManager.updateServer(account.serverId, null, account.userId, { primaryImageTag: imageTag })).catch(() => {})
-      }
-      merged.push({ id: account.userId, name: account.username, imageTag, hasToken: true, hasPassword: home ? home.hasPin : true, plexHome: !!home, siloAccountId: account.siloAccountId })
+    imageTagUpdates.forEach((u) => {
+      saving = saving.then(() => multiServerManager.updateServer(u.serverId, null, u.userId, { primaryImageTag: u.imageTag })).catch(() => {})
     })
-    publicUsers.forEach((u) => {
-      if (byId[u.Id]) return
-      byId[u.Id] = true
-      merged.push({ id: u.Id, name: u.Name, imageTag: u.PrimaryImageTag, hasToken: false, hasPassword: u.HasPassword !== false })
-    })
-    homeUsers.forEach((u) => {
-      if (byId[u.id]) return
-      byId[u.id] = true
-      merged.push({ id: u.id, name: u.name, imageTag: 'plex', hasToken: false, hasPassword: u.hasPin, plexHome: true })
-    })
+    // A saved profile may already be signing in from the instant list; the merge still
+    // updates the list behind it, but must not clear its status or move focus.
+    const busy = s.isConnecting
     batch(() => {
       s.server = {
         ...target,
@@ -763,18 +774,25 @@ export default function Login(props) {
         version: (info && info.Version) || target.version || null,
         loginDisclaimer: (info && info.LoginDisclaimer) || null,
       }
-      s.status = ''
+      if (!busy) s.status = ''
     })
-    if (!merged.length) {
+    if (!merged.length && !busy) {
       goToSignIn(s.server, null)
       return
     }
+    // The merge lands under whoever is already looking at the saved profiles: keep the face
+    // they are on, and don't pull focus back from the pills if they have moved there.
+    const keepId = s.users[hero()] ? s.users[hero()].id : null
+    const keepIndex = Math.max(
+      0,
+      merged.findIndex((u) => String(u.id) === String(keepId)),
+    )
     batch(() => {
       s.users = merged
-      setHero(0)
+      setHero(keepIndex)
     })
-    if (carousel) carousel.setIndex(0)
-    focusLater('carousel')
+    if (carousel) carousel.setIndex(keepIndex)
+    if (!busy && (!instant.length || s.focusId === 'carousel')) focusLater('carousel')
     // Silo lists only the signed-in account's profiles, so each saved account's pictures are read with its own login.
     if (target.serverType === 'silo') {
       jellyfinApi.refreshSavedSiloAvatars(s.accounts.filter((account) => account.serverId === target.serverId)).then((recorded) => {
@@ -786,10 +804,11 @@ export default function Login(props) {
   // First screen on arrival: a known server goes straight to its users, anything else starts
   // at the server list.
   const bootstrap = async () => {
-    const active = await multiServerManager.getActiveServer().catch(() => null)
+    // Only the active server's id is needed here, and it is already in memory from restore.
+    const activeId = await multiServerManager.getActiveServerId().catch(() => null)
     if (props.mode === 'addUser' && store.serverUrl) {
       const saved =
-        s.uniqueServers.find((e) => active && e.serverId === active.serverId) || s.uniqueServers.find((e) => e.url === store.serverUrl)
+        s.uniqueServers.find((e) => activeId && e.serverId === activeId) || s.uniqueServers.find((e) => e.url === store.serverUrl)
       openServer(saved || { serverId: null, url: store.serverUrl, name: store.serverName, serverType: 'jellyfin', version: null }, { forceSignIn: true })
       return
     }
@@ -805,7 +824,6 @@ export default function Login(props) {
       return
     }
     // A Silo login whose profile was never picked left a server without a user.
-    const activeId = active ? active.serverId : await multiServerManager.getActiveServerId().catch(() => null)
     const known = activeId ? s.uniqueServers.find((e) => e.serverId === activeId) : null
     // Forgot PIN lands on that account's sign-in, since only its password clears the PIN. Back from a PIN
     // shows the household instead.
@@ -1713,10 +1731,12 @@ export default function Login(props) {
   })
 
   onMount(async () => {
-    // Buttons and pills size to their labels, so the measuring faces come in first.
+    // Buttons and pills size to their labels, so the measuring faces come in first. The
+    // saved accounts are read alongside them, not after them.
+    const accounts = reloadAccounts()
     await textReady()
     setFontsIn(true)
-    await reloadAccounts()
+    await accounts
     if (gone) return
     s.loading = false
     bootstrap()

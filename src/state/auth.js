@@ -24,6 +24,7 @@ import { stopAccess } from './shell/access.js'
 import { router } from '../app/router.js'
 import { flushSettingsPush } from './settingsSync.js'
 import { hydrateServerThemes } from './serverThemes.js'
+import { prefetchPublicServer } from '../services/publicServerPrefetch.js'
 
 let stopSession = null
 
@@ -49,11 +50,7 @@ const serverNameFor = (url, name) => {
 
 export const loadServers = async () => {
   try {
-    const [all, unique, active] = await Promise.all([
-      multiServerManager.getAllServersArray(),
-      multiServerManager.getUniqueServers(),
-      multiServerManager.getActiveServer(),
-    ])
+    const { all, unique, active } = await multiServerManager.getServersSnapshot()
     if (store()) store().servers = all
     return { all, unique, active }
   } catch (e) {
@@ -147,7 +144,13 @@ export const restore = async () => {
   const servers = await loadServers()
   const settings = (await getFromStorage('settings')) || {}
   let target = restoreTarget(settings, servers)
-  if (!target) return false
+  if (!target) {
+    // Auto login is off (or always-authenticate is on), so the profile picker is next.
+    // Start its public reads now, in parallel with the first screen being built, instead
+    // of leaving the picker to ask the server one question at a time after it mounts.
+    if (servers.active) prefetchPublicServer(servers.active.url, servers.active.serverType || 'jellyfin')
+    return false
+  }
   if (target !== servers.active) await multiServerManager.setActiveServer(target.serverId, target.userId)
   target = { ...target, url: await addressFor(target) }
   target.serverType = await multiServerManager.checkServerType(target.serverId, target.url, target.serverType || 'jellyfin')

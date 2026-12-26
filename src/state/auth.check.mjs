@@ -32,7 +32,7 @@ const STUBS = {
     export const createApiForServer = (url, token, userId, type) => ({
       logout: async () => { logouts.push({ url, token, userId, type, loaded: globalThis.__sessionsLoaded === true, signedInAs: globalThis.__store?.userId }); await globalThis.__logoutGate },
     })
-    export const api = { getUserConfiguration: async () => ({ Id: auth.userId, Name: 'user ' + auth.userId }) }`,
+    export const api = { getUserConfiguration: async () => ({ Id: auth.userId, Name: 'user ' + auth.userId }), getPublicInfo: async () => ({}), getPublicUsers: async () => [] }`,
   'services/i18n.js': `export default (s) => s`,
   'services/animeMarkersApi.js': noop(['clearAnimeMarkerCache']),
   'services/posterBadgesApi.js': noop(['clearPosterBadges']),
@@ -81,6 +81,7 @@ const PLEX = 'http://plex.test'
 
 // A Silo account with two profiles, a second Silo account on the same server, and a Jellyfin user.
 const seed = async () => {
+  msm.forgetSavedServersCache()
   for (const k of Object.keys(globalThis.__storage)) delete globalThis.__storage[k]
   logouts.length = 0
   globalThis.__store.authenticated = false
@@ -137,6 +138,7 @@ for (const who of ['main', 'kid']) {
 const profile = (id, pin = false) => ({ Id: id, Name: id, SiloHasPin: pin })
 const household = (...profiles) => ({ User: profiles[0], AccessToken: 'tok-a', SiloAccountId: 'acct-a', SiloUsers: profiles })
 const clear = () => {
+  msm.forgetSavedServersCache()
   for (const k of Object.keys(globalThis.__storage)) delete globalThis.__storage[k]
   Object.assign(globalThis.__store, { authenticated: false, userId: '', user: null })
   globalThis.__auth.userId = null

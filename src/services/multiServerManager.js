@@ -8,13 +8,67 @@ const ACTIVE_SERVER_KEY = 'jellyfin_active_server';
 const ACTIVE_USER_KEY = 'jellyfin_active_user';
 const SWITCHABLE_TYPES = ['jellyfin', 'emby'];
 
-// Saved servers keyed by server id, each holding its users keyed by user id.
-export const getAllServers = async () => {
-	const serversData = await getFromStorage(SERVERS_KEY);
-	if (!serversData || typeof serversData !== 'object') {
-		return {};
+// Saved servers keyed by server id, each holding its users keyed by user id. This module is
+// the only writer of the three keys, so the blob and the active ids are kept in memory after
+// the first read: on webOS every storage read is a DB8 round trip, and the profile picker used
+// to pay for the same blob five times over before it could draw. Callers get a copy, since
+// several of them edit the blob and save it back.
+const clone = (value) => JSON.parse(JSON.stringify(value));
+let serversCache = null;
+let serversReading = null;
+let activeCache = null;
+let activeReading = null;
+
+// For a wipe that bypasses this module (and the checks, which reset storage under it).
+export const forgetSavedServersCache = () => {
+	serversCache = null;
+	serversReading = null;
+	activeCache = null;
+	activeReading = null;
+};
+
+export const getAllServers = () => {
+	if (serversCache) return Promise.resolve(clone(serversCache));
+	if (!serversReading) {
+		serversReading = getFromStorage(SERVERS_KEY).then((serversData) => {
+			serversCache = serversData && typeof serversData === 'object' ? serversData : {};
+			serversReading = null;
+			return clone(serversCache);
+		}, (err) => {
+			serversReading = null;
+			throw err;
+		});
 	}
-	return serversData;
+	return serversReading.then(clone);
+};
+
+const saveServers = async (servers) => {
+	serversCache = clone(servers);
+	await saveToStorage(SERVERS_KEY, servers);
+};
+
+const readActiveIds = () => {
+	if (activeCache) return Promise.resolve({ ...activeCache });
+	if (!activeReading) {
+		activeReading = Promise.all([getFromStorage(ACTIVE_SERVER_KEY), getFromStorage(ACTIVE_USER_KEY)])
+			.then(([serverId, userId]) => {
+				activeCache = { serverId: serverId || null, userId: userId || null };
+				activeReading = null;
+				return { ...activeCache };
+			}, (err) => {
+				activeReading = null;
+				throw err;
+			});
+	}
+	return activeReading.then((ids) => ({ ...ids }));
+};
+
+const saveActiveIds = async (serverId, userId) => {
+	activeCache = { serverId: serverId || null, userId: userId || null };
+	await Promise.all([
+		serverId ? saveToStorage(ACTIVE_SERVER_KEY, serverId) : removeFromStorage(ACTIVE_SERVER_KEY),
+		userId ? saveToStorage(ACTIVE_USER_KEY, userId) : removeFromStorage(ACTIVE_USER_KEY)
+	]);
 };
 
 // Whether a saved entry is a profile of the same Silo household as `self` (itself included): on the same server, the
@@ -38,7 +92,7 @@ export const checkServerType = (serverId, url, storedType) => {
 			const servers = await getAllServers();
 			if (servers[serverId]) {
 				servers[serverId].serverType = detected;
-				await saveToStorage(SERVERS_KEY, servers);
+				await saveServers(servers);
 			}
 			return detected;
 		})
@@ -47,8 +101,7 @@ export const checkServerType = (serverId, url, storedType) => {
 };
 
 // One entry for each user on each server.
-export const getAllServersArray = async () => {
-	const serversData = await getAllServers();
+const allFrom = (serversData) => {
 	const result = [];
 
 	for (const serverId in serversData) {
@@ -86,8 +139,9 @@ export const getAllServersArray = async () => {
 	return result;
 };
 
-export const getUniqueServers = async () => {
-	const servers = await getAllServers();
+export const getAllServersArray = async () => allFrom(await getAllServers());
+
+const uniqueFrom = (servers) => {
 	const result = [];
 
 	for (const serverId in servers) {
@@ -113,15 +167,13 @@ export const getUniqueServers = async () => {
 	return result;
 };
 
-export const getActiveServer = async () => {
-	const activeServerId = await getFromStorage(ACTIVE_SERVER_KEY);
-	const activeUserId = await getFromStorage(ACTIVE_USER_KEY);
+export const getUniqueServers = async () => uniqueFrom(await getAllServers());
 
+const activeFrom = (servers, activeServerId, activeUserId) => {
 	if (!activeServerId || !activeUserId) {
 		return null;
 	}
 
-	const servers = await getAllServers();
 	const server = servers[activeServerId];
 
 	if (!server || !server.users || !server.users[activeUserId]) {
@@ -150,6 +202,23 @@ export const getActiveServer = async () => {
 	};
 };
 
+export const getActiveServer = async () => {
+	const [servers, ids] = await Promise.all([getAllServers(), readActiveIds()]);
+	return activeFrom(servers, ids.serverId, ids.userId);
+};
+
+// Everything the sign-in screens and the account menu read, from one storage read of each key
+// (and none at all once cached) instead of five overlapping ones.
+export const getServersSnapshot = async () => {
+	const [servers, ids] = await Promise.all([getAllServers(), readActiveIds()]);
+	return {
+		all: allFrom(servers),
+		unique: uniqueFrom(servers),
+		active: activeFrom(servers, ids.serverId, ids.userId),
+		activeServerId: ids.serverId
+	};
+};
+
 export const updateServer = async (serverId, updates, userId, userUpdates) => {
 	const servers = await getAllServers();
 	const server = servers[serverId];
@@ -174,7 +243,7 @@ export const updateServer = async (serverId, updates, userId, userUpdates) => {
 		}
 	}
 
-	await saveToStorage(SERVERS_KEY, servers);
+	await saveServers(servers);
 	return true;
 };
 
@@ -186,8 +255,7 @@ export const setActiveServer = async (serverId, userId) => {
 		return false;
 	}
 
-	await saveToStorage(ACTIVE_SERVER_KEY, serverId);
-	await saveToStorage(ACTIVE_USER_KEY, userId);
+	await saveActiveIds(serverId, userId);
 
 	await updateServer(serverId, null, userId, {
 		lastConnected: new Date().toISOString()
@@ -198,11 +266,10 @@ export const setActiveServer = async (serverId, userId) => {
 
 // A Silo login with no profile picked yet: its server is the one in use, with nobody signed in.
 export const setServerWithoutUser = async (serverId) => {
-	await saveToStorage(ACTIVE_SERVER_KEY, serverId);
-	await removeFromStorage(ACTIVE_USER_KEY);
+	await saveActiveIds(serverId, null);
 };
 
-export const getActiveServerId = () => getFromStorage(ACTIVE_SERVER_KEY);
+export const getActiveServerId = async () => (await readActiveIds()).serverId;
 
 export const addServer = async (serverUrl, serverName, userId, username, accessToken, primaryImageTag, serverType = null, serverVersion = null) => {
 	const servers = await getAllServers();
@@ -248,12 +315,11 @@ export const addServer = async (serverUrl, serverName, userId, username, accessT
 		addedDate: new Date().toISOString()
 	};
 
-	await saveToStorage(SERVERS_KEY, servers);
+	await saveServers(servers);
 
-	const activeServerId = await getFromStorage(ACTIVE_SERVER_KEY);
-	const activeUserId = await getFromStorage(ACTIVE_USER_KEY);
+	const activeIds = await readActiveIds();
 
-	if (!activeServerId || !activeUserId) {
+	if (!activeIds.serverId || !activeIds.userId) {
 		await setActiveServer(serverId, userId);
 	}
 
@@ -288,12 +354,11 @@ export const removeServer = async (serverId, userId, {keepServer = false} = {}) 
 		delete servers[serverId];
 	}
 
-	await saveToStorage(SERVERS_KEY, servers);
+	await saveServers(servers);
 
-	const activeServerId = await getFromStorage(ACTIVE_SERVER_KEY);
-	const activeUserId = await getFromStorage(ACTIVE_USER_KEY);
+	const activeIds = await readActiveIds();
 
-	if (activeServerId === serverId && (!userId || activeUserId === userId)) {
+	if (activeIds.serverId === serverId && (!userId || activeIds.userId === userId)) {
 		let firstServer = null;
 		let firstUser = null;
 
@@ -313,8 +378,7 @@ export const removeServer = async (serverId, userId, {keepServer = false} = {}) 
 		if (firstServer && firstUser) {
 			await setActiveServer(firstServer, firstUser);
 		} else {
-			await removeFromStorage(ACTIVE_SERVER_KEY);
-			await removeFromStorage(ACTIVE_USER_KEY);
+			await saveActiveIds(null, null);
 		}
 	}
 
