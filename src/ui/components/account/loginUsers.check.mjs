@@ -20,6 +20,7 @@ assert.deepEqual(savedLoginUsers(accounts, 'srv', 'jellyfin'), [
   { id: 'roby-id', name: 'roby', imageTag: 'old-tag', hasToken: true, hasPassword: true, plexHome: false, siloAccountId: null },
 ])
 assert.deepEqual(savedLoginUsers(accounts, null, 'jellyfin'), [], 'a just-probed server has nobody saved')
+assert.equal(savedLoginUsers(accounts, 'srv', 'plex')[0].plexHome, true, 'a saved Plex profile picks as a Home member before the merge')
 
 // Merged list: roby stays first and signed in (avatar tag refreshed), Gigi is password-required,
 // a passwordless public user stays passwordless, and roby is not duplicated from the public list.

@@ -43,8 +43,10 @@ export const getAllServers = () => {
 };
 
 const saveServers = async (servers) => {
+	const previous = serversCache;
 	serversCache = clone(servers);
-	await saveToStorage(SERVERS_KEY, servers);
+	// A save storage refused (full, DB8 down) must not live on in memory alone.
+	if ((await saveToStorage(SERVERS_KEY, servers)) === false) serversCache = previous;
 };
 
 const readActiveIds = () => {
@@ -64,11 +66,13 @@ const readActiveIds = () => {
 };
 
 const saveActiveIds = async (serverId, userId) => {
+	const previous = activeCache;
 	activeCache = { serverId: serverId || null, userId: userId || null };
-	await Promise.all([
+	const saved = await Promise.all([
 		serverId ? saveToStorage(ACTIVE_SERVER_KEY, serverId) : removeFromStorage(ACTIVE_SERVER_KEY),
 		userId ? saveToStorage(ACTIVE_USER_KEY, userId) : removeFromStorage(ACTIVE_USER_KEY)
 	]);
+	if (saved.indexOf(false) >= 0) activeCache = previous;
 };
 
 // Whether a saved entry is a profile of the same Silo household as `self` (itself included): on the same server, the

@@ -14,7 +14,9 @@ export const savedLoginUsers = (accounts, serverId, serverType) =>
       imageTag: serverType === 'silo' ? 'silo' : account.primaryImageTag,
       hasToken: true,
       hasPassword: true,
-      plexHome: false,
+      // A saved Plex account is a Home member until the merge says otherwise, so an
+      // always-authenticate pick before the merge opens its PIN screen, not plex.tv sign-in.
+      plexHome: serverType === 'plex',
       siloAccountId: account.siloAccountId,
     }))
 
