@@ -62,13 +62,12 @@ const catalogue = (p) => {
     // streamarr-fork: only once the Watch Together service has answered for this profile
     // (watchTogetherFork.js); absent entirely without it, and the kids/seerr-only filters
     // in arrangedButtons keep it off those rows.
-    { id: 'watchTogether', icon: 'group', label: p.watchTogether && p.watchTogether.marked ? $L('Watching Together') : $L('Watch Together'), active: Boolean(p.watchTogether && p.watchTogether.marked), when: Boolean(p.watchTogether && p.watchTogether.shows) },
+    { id: 'watchTogether', icon: 'group', label: p.watchTogether && p.watchTogether.marked ? $L('Watch Together: On') : $L('Watch Together: Off'), active: Boolean(p.watchTogether && p.watchTogether.marked), when: Boolean(p.watchTogether && p.watchTogether.shows) },
     { id: 'personDisplay', icon: 'tune', label: $L('Display'), when: isPerson },
     { id: 'personalRating', icon: ratingIcon(p.ratingStyle, ud), label: ratingLabel(p.ratingStyle, ud, p.ratingIntervals), when: p.showsPersonalRating },
     { id: 'goToSeries', icon: 'series', label: $L('Go to Series'), when: offersGoToSeries(p) },
     { id: 'playlist', icon: 'playlist', label: $L('Add to Playlist'), when: !isPerson },
     { id: 'collection', icon: 'collection', label: $L('Add to Collection'), when: p.canAddToCollection },
-    { id: 'deleteFiles', icon: 'delete', label: $L('Delete'), when: !!it.CanDelete },
     { id: 'artwork', icon: 'artwork', label: $L('Change Artwork'), when: p.canChangeArtwork },
     { id: 'seerrWatchlist', icon: sr.onWatchlist ? 'watchlistOn' : 'watchlist', label: sr.onWatchlist ? $L('On Watchlist') : $L('Add to Watchlist'), active: sr.onWatchlist, when: sr.showsWatchlist },
     { id: 'seerrReportIssue', icon: 'reportIssue', label: $L('Report Issue'), when: sr.showsReportIssue },
@@ -79,6 +78,9 @@ const catalogue = (p) => {
     { id: 'keepAsComplete', icon: 'keepAsComplete', label: $L('Keep as Complete'), when: p.canKeepAsComplete },
     { id: 'addToMyRecordings', icon: 'watchlist', label: $L('Add to My Recordings'), when: p.canClaimRecording },
     { id: 'admin', icon: 'admin', label: $L('Admin Controls'), when: p.canIdentify },
+    // Delete sits last, so it lands at the bottom of More Actions rather than mid-menu
+    // where a stray OK reaches it. A saved arrangement still wins over this order.
+    { id: 'deleteFiles', icon: 'delete', label: $L('Delete'), when: !!it.CanDelete },
   ]
 }
 

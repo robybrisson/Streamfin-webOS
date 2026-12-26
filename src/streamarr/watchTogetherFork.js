@@ -6,6 +6,7 @@
 // off the page, so installs without the service see no trace of it.
 import $L from '../services/i18n.js'
 import { configuredBaseUrl } from '../utils/streamarrJob.js'
+import { fetchWithTimeout } from '../utils/fetchTimeout.js'
 
 export const WATCH_TOGETHER_PORT = 8905
 
@@ -42,28 +43,25 @@ export const watchTogetherEligible = (item) =>
 // streamarrApi.js, so a profile switch or a settings change is picked up at once. The token
 // is the signed-in profile's Jellyfin token; the service checks it against its two profiles.
 export function createWatchTogether({ m, baseUrl, token, paintSoon, toast, fetchImpl }) {
-  const doFetch = fetchImpl || ((url, options) => fetch(url, options))
+  // fetchWithTimeout stops waiting even where AbortController is missing (older webOS),
+  // so a service that accepts and then stalls can't lock the toggle busy forever.
+  const doFetch = fetchImpl || fetchWithTimeout
 
   const request = async (path, { method = 'GET', body, timeoutMs } = {}) => {
     const base = baseUrl()
     const session = token()
     if (!base || !session) return null
-    const controller = typeof AbortController === 'undefined' ? null : new AbortController()
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
     try {
       const response = await doFetch(`${base}${path}`, {
         method,
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Emby-Token': session },
         body: body ? JSON.stringify(body) : undefined,
-        signal: controller ? controller.signal : undefined,
-      })
+      }, timeoutMs)
       if (!response.ok) return null
       const data = await response.json().catch(() => null)
       return data && typeof data.marked === 'boolean' ? data : null
     } catch (e) {
       return null
-    } finally {
-      if (timer) clearTimeout(timer)
     }
   }
 
@@ -77,7 +75,7 @@ export function createWatchTogether({ m, baseUrl, token, paintSoon, toast, fetch
   const load = (item, alive) => {
     reset()
     if (!watchTogetherEligible(item)) return
-    const state = { itemId: item.Id, shows: false, marked: false, busy: false }
+    const state = { itemId: item.Id, shows: false, marked: false, busy: false, alive }
     m.watchTogether = state
     request(`/watch-together/${encodeURIComponent(item.Id)}`, { timeoutMs: LOAD_TIMEOUT_MS }).then((data) => {
       if (!data || m.watchTogether !== state || (alive && !alive())) return
@@ -92,16 +90,22 @@ export function createWatchTogether({ m, baseUrl, token, paintSoon, toast, fetch
     if (!state || !item || state.itemId !== item.Id || !state.shows || state.busy) return
     state.busy = true
     const wanted = !state.marked
+    // Flip the label at once: the service syncs before it answers, and the press should
+    // not look ignored meanwhile. A failure flips it back below.
+    state.marked = wanted
+    paintSoon()
     const data = await request('/watch-together', {
       method: 'POST',
       body: { itemId: item.Id, marked: wanted },
       timeoutMs: TOGGLE_TIMEOUT_MS,
     })
     state.busy = false
-    // The page may have moved on while the service synced; its answer is still true, but
-    // repainting (or toasting over) another title would not be.
-    if (m.watchTogether !== state) return
+    // The page may have moved on (or closed) while the service synced; its answer is
+    // still true, but repainting or toasting over another screen would not be.
+    if (m.watchTogether !== state || (state.alive && !state.alive())) return
     if (!data) {
+      state.marked = !wanted
+      paintSoon()
       toast($L('Watch Together is unavailable right now'))
       return
     }

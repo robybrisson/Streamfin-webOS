@@ -111,13 +111,17 @@ assert.ok(ids(classicActions({ ...base, hasTrailer: false, item: sourced, settin
 // title and Kids Mode never offer it.
 row = actionRow({ ...base, settings: {}, watchTogether: { shows: true, marked: false } })
 assert.deepEqual(ids(row), ['play', 'audio', 'subtitles', 'trailer', 'watched', 'favorite', 'watchTogether', 'personalRating', 'playlist', 'collection'])
-assert.equal(row.buttons[6].label, 'Watch Together')
+assert.equal(row.buttons[6].label, 'Watch Together: Off')
 assert.equal(row.buttons[6].active, false)
 row = actionRow({ ...base, settings: {}, watchTogether: { shows: true, marked: true } })
-assert.equal(row.buttons[6].label, 'Watching Together')
+assert.equal(row.buttons[6].label, 'Watch Together: On')
 assert.equal(row.buttons[6].active, true)
 assert.ok(ids(actionRow({ ...base, settings: {}, watchTogether: { shows: false, marked: false } })).indexOf('watchTogether') < 0)
 assert.ok(ids(actionRow({ ...base, settings: {}, seerrOnly: true, watchTogether: { shows: true, marked: false } })).indexOf('watchTogether') < 0)
 assert.ok(ids(actionRow({ ...base, settings: { kidsModeEnabled: true }, watchTogether: { shows: true, marked: false } })).indexOf('watchTogether') < 0)
+// Delete is the last button in the row (bottom of More Actions), behind Watch Together.
+row = actionRow({ ...base, settings: {}, item: { ...movie, CanDelete: true }, watchTogether: { shows: true, marked: true } })
+assert.equal(ids(row)[ids(row).length - 1], 'deleteFiles')
+assert.ok(ids(row).indexOf('watchTogether') < ids(row).indexOf('deleteFiles'))
 
 console.log('actions ok')

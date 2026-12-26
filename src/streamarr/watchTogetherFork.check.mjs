@@ -7,9 +7,9 @@ import { registerHooks } from 'node:module'
 // i18n pulls in the app's language tables; the toggle only needs $L to pass text through.
 registerHooks({
   load(url, context, next) {
-    return url.endsWith('/src/services/i18n.js')
-      ? { format: 'module', source: 'export default (s) => s', shortCircuit: true }
-      : next(url, context)
+    if (url.endsWith('/src/services/i18n.js')) return { format: 'module', source: 'export default (s) => s', shortCircuit: true }
+    if (url.endsWith('/src/utils/fetchTimeout.js')) return { format: 'module', source: 'export const fetchWithTimeout = () => Promise.reject(new Error("stubbed"))', shortCircuit: true }
+    return next(url, context)
   },
 })
 const { createWatchTogether, watchTogetherBaseUrl, watchTogetherEligible } = await import('./watchTogetherFork.js')
@@ -138,10 +138,11 @@ for (const handler of [
   await tick()
   const first = h.wt.toggle(movie)
   const second = h.wt.toggle(movie)
+  assert.equal(h.m.watchTogether.marked, false, 'the label flips at once, before the service answers')
   release()
   await Promise.all([first, second])
   assert.equal(h.calls.filter((c) => c.options.method === 'POST').length, 1)
-  assert.equal(h.m.watchTogether.marked, true, 'a failed toggle changes nothing')
+  assert.equal(h.m.watchTogether.marked, true, 'a failed toggle flips the label back')
   assert.equal(h.m.watchTogether.busy, false)
   assert.deepEqual(h.toasts, ['Watch Together is unavailable right now'])
 }
@@ -158,6 +159,22 @@ for (const handler of [
   await tick()
   assert.equal(called, 0)
   assert.equal(m.watchTogether.shows, false)
+}
+
+// A toggle that lands after the page closed neither toasts nor repaints.
+{
+  let alive = true
+  const h = harness(async (url, options) => options.method === 'POST'
+    ? answer({ id: movie.Id, marked: true })
+    : answer({ id: movie.Id, marked: false }))
+  h.wt.load(movie, () => alive)
+  await tick()
+  const paintsBefore = h.paints()
+  const pending = h.wt.toggle(movie)
+  alive = false
+  await pending
+  assert.deepEqual(h.toasts, [])
+  assert.equal(h.paints(), paintsBefore + 1, 'only the immediate flip painted')
 }
 
 console.log('watchTogetherFork ok')

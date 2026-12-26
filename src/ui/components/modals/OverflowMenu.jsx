@@ -36,14 +36,17 @@ export default function OverflowMenu(props) {
   const rows = createMemo(() =>
     buttons().map((b, i) => {
       const on = i === cur()
-      return { k: `r-${b.id}`, x: ROW.x, y: rowY(i), w: ROW.w, h: ROW.h, r: 12, color: on ? '#ffffff1a' : '#ffffff0f', bw: 1, bc: on ? t().focus : '#ffffff59' }
+      // Theme ink, not hardcoded white: on a light theme white rows/labels wash out to
+      // blank (the focused row especially, at only a 10% wash). os() is onSurface at an
+      // alpha, so the wash, border, icon and label all stay readable on any surface.
+      return { k: `r-${b.id}`, x: ROW.x, y: rowY(i), w: ROW.w, h: ROW.h, r: 12, color: on ? t().os(0.16) : t().os(0.06), bw: 1, bc: on ? t().focus : t().os(0.35) }
     }),
   )
   const icons = createMemo(() =>
-    buttons().map((b, i) => ({ k: `i-${b.id}`, x: ROW.x + 11.5, y: rowY(i) + 16.5, w: 35, h: 35, src: `icons/d/${b.icon}.webp`, color: b.active ? '#ff4757ff' : '#ffffffff' })),
+    buttons().map((b, i) => ({ k: `i-${b.id}`, x: ROW.x + 11.5, y: rowY(i) + 16.5, w: 35, h: 35, src: `icons/d/${b.icon}.webp`, color: b.active ? (b.id === 'favorite' ? '#ff4757ff' : t().accent) : t().onSurface })),
   )
   const labels = createMemo(() =>
-    buttons().map((b, i) => ({ k: `l-${b.id}`, x: ROW.x + 61, y: rowY(i) + 23.5 + cssShift(19), t: b.label, font: fontFor(b.label, 'bold'), size: 19, lh: 20.9, color: '#ffffffff' })),
+    buttons().map((b, i) => ({ k: `l-${b.id}`, x: ROW.x + 61, y: rowY(i) + 23.5 + cssShift(19), t: b.label, font: fontFor(b.label, 'bold'), size: 19, lh: 20.9, color: t().onSurface })),
   )
   const move = (d) => {
     const next = Math.max(0, Math.min(buttons().length - 1, cur() + d))
@@ -91,7 +94,7 @@ export default function OverflowMenu(props) {
               x={33}
               y={29 + cssShift(28)}
               lineHeight={33}
-              color="#ffffffff"
+              color={t().onSurface}
               contain="width"
               maxWidth={W - 66}
               textAlign={f().center ? 'center' : 'left'}

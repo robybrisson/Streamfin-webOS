@@ -37,14 +37,14 @@ export const DETAIL_BUTTONS = [
 	{id: 'goToSeries', label: 'Series'},
 	{id: 'playlist', label: 'Add to Playlist'},
 	{id: 'collection', label: 'Add to Collection'},
-	{id: 'deleteFiles', label: 'Delete'},
 	{id: 'artwork', label: 'Change Artwork'},
 	{id: 'seerrWatchlist', label: 'Watchlist'},
 	{id: 'seerrReportIssue', label: 'Report Issue'},
 	{id: 'seerrManage', label: 'Manage Requests'},
 	{id: 'keepAsComplete', label: 'Keep as Complete'},
 	{id: 'addToMyRecordings', label: 'Add to My Recordings'},
-	{id: 'admin', label: 'Admin Controls'}
+	{id: 'admin', label: 'Admin Controls'},
+	{id: 'deleteFiles', label: 'Delete'} // streamarr-fork: last, bottom of More Actions
 ];
 
 // Play, pause, seek and track skip are absent on purpose, the player always keeps those.
